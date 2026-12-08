@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
 
 import 'capture_screen.dart';
+import '../services/photogrammetry_api.dart';
 
 class NewProjectScreen extends StatefulWidget {
   const NewProjectScreen({super.key});
@@ -12,18 +14,15 @@ class NewProjectScreen extends StatefulWidget {
 class _NewProjectScreenState extends State<NewProjectScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _api = PhotogrammetryApi();
+  List<String> _capturedPhotoPaths = [];
+  bool _isSubmitting = false;
+  String? _submissionError;
 
   static String _draftName = '';
   static String _draftObjectSize = 'Medium';
   static String _draftOutputFormat = 'OBJ';
   static String _draftMeshDensity = 'Medium';
-
-  static const List<String> _existingProjectNames = [
-    'Garden statue',
-    'Front door scan',
-    'Car bonnet',
-    'Rock formation',
-  ];
 
   String get _objectSize => _draftObjectSize;
   String get _outputFormat => _draftOutputFormat;
@@ -42,27 +41,67 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
   }
 
   bool get _isFormValid {
-    final rawName = _nameController.text.trim();
-    if (rawName.isEmpty) return false;
-    if (_existingProjectNames.contains(rawName)) return false;
-    return true;
+    return _nameController.text.trim().isNotEmpty;
   }
 
-  void _startCapture() {
+  Future<void> _startCapture() async {
     if (!_formKey.currentState!.validate()) return;
     if (!_isFormValid) return;
 
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const CaptureScreen()));
+    final photoPaths = await Navigator.of(context).push<List<String>>(
+      MaterialPageRoute(builder: (_) => const CaptureScreen()),
+    );
+    if (!mounted || photoPaths == null || photoPaths.isEmpty) return;
+    setState(() {
+      _capturedPhotoPaths = photoPaths;
+      _submissionError = null;
+    });
+  }
+
+  Future<void> _submitProject() async {
+    if (!_formKey.currentState!.validate() ||
+        _capturedPhotoPaths.isEmpty ||
+        _isSubmitting) {
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _submissionError = null;
+    });
+    try {
+      await _api.createJob(
+        projectName: _nameController.text.trim(),
+        objectSize: _objectSize,
+        outputFormat: _outputFormat,
+        meshDensity: _meshDensity,
+        photoPaths: _capturedPhotoPaths,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } on DioException catch (error) {
+      if (mounted) {
+        final responseData = error.response?.data;
+        final detail = responseData is Map<String, dynamic>
+            ? responseData['detail']
+            : null;
+        setState(() {
+          _submissionError = detail is String
+              ? detail
+              : error.message ??
+                    'Could not connect to the reconstruction server.';
+        });
+      }
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _submissionError = error.message);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   String? _validateProjectName(String? value) {
     final trimmed = value?.trim() ?? '';
     if (trimmed.isEmpty) {
       return 'Project name is required';
-    }
-    if (_existingProjectNames.contains(trimmed)) {
-      return 'This project name already exists';
     }
     return null;
   }
@@ -170,6 +209,7 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
                       style: const TextStyle(color: Color(0xFFF0F0EE)),
                       items: const [
                         DropdownMenuItem(value: 'OBJ', child: Text('OBJ')),
+                        DropdownMenuItem(value: 'GLB', child: Text('GLB')),
                         DropdownMenuItem(value: 'STL', child: Text('STL')),
                         DropdownMenuItem(value: 'PLY', child: Text('PLY')),
                       ],
@@ -234,10 +274,39 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
                   ),
                 ),
                 const SizedBox(height: 28),
+                if (_capturedPhotoPaths.isNotEmpty) ...[
+                  Text(
+                    '${_capturedPhotoPaths.length} photos ready to upload',
+                    style: const TextStyle(
+                      color: Color(0xFFBDBDBD),
+                      fontSize: 13,
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => setState(() => _capturedPhotoPaths = []),
+                      child: const Text('Retake photos'),
+                    ),
+                  ),
+                ],
+                if (_submissionError != null) ...[
+                  Text(
+                    _submissionError!,
+                    style: const TextStyle(color: Color(0xFFFF7770)),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: _isFormValid ? _startCapture : null,
+                    onPressed: !_isFormValid || _isSubmitting
+                        ? null
+                        : _capturedPhotoPaths.isEmpty
+                        ? _startCapture
+                        : _submitProject,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF25B4E8),
                       foregroundColor: const Color(0xFF111111),
@@ -246,13 +315,21 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: const Text(
-                      'Start Capture',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                      ),
-                    ),
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(
+                            _capturedPhotoPaths.isEmpty
+                                ? 'Start Capture'
+                                : 'Submit ${_capturedPhotoPaths.length} Photos',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
+                          ),
                   ),
                 ),
               ],

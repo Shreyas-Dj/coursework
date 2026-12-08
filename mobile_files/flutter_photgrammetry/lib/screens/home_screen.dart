@@ -1,10 +1,14 @@
 // This is the first screen people see. It shows a button to start a scan
 // and a list of recent 3D reconstruction jobs.
 
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import 'new_project_screen.dart';
 import '../models/job.dart';
+import '../services/photogrammetry_api.dart';
 import '../widgets/job_card.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -15,8 +19,14 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final _api = PhotogrammetryApi();
+  Timer? _pollTimer;
+
   // True while the job list is being loaded.
   bool _isLoading = false;
+  bool _requestInFlight = false;
+  bool _hasLoaded = false;
+  String? _loadError;
 
   // The jobs shown on this screen.
   List<Job> _jobs = [];
@@ -29,80 +39,93 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     // Load the job list when the home screen first opens.
     _loadJobs();
+    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _loadJobs());
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
   }
 
   // Loads jobs and refreshes the screen when they are ready.
   Future<void> _loadJobs() async {
-    setState(() => _isLoading = true);
+    if (_requestInFlight) return;
+    _requestInFlight = true;
+    if (!_hasLoaded && mounted) setState(() => _isLoading = true);
 
-    // Replace the sample jobs below with a request to your server:
-    // final response = await dio.get('http://YOUR_SERVER_IP:8000/jobs');
-    // final list = (response.data as List).map((j) => Job.fromJson(j)).toList();
-
-    // Sample jobs keep the screen useful while the server is not connected.
-    await Future.delayed(const Duration(milliseconds: 600));
-    final placeholderJobs = [
-      const Job(
-        jobId: '1',
-        projectName: 'Garden statue',
-        outputFormat: 'glb',
-        meshDensity: 'high',
-        status: 'completed',
-        progress: 100,
-        stage: 'Completed',
-        fileCount: 42,
-      ),
-      const Job(
-        jobId: '2',
-        projectName: 'Front door scan',
-        outputFormat: 'obj',
-        meshDensity: 'medium',
-        status: 'processing',
-        progress: 66,
-        stage: 'Feature Matching',
-        fileCount: 28,
-      ),
-      const Job(
-        jobId: '3',
-        projectName: 'Car bonnet',
-        outputFormat: 'ply',
-        meshDensity: 'low',
-        status: 'failed',
-        progress: 0,
-        stage: 'Failed',
-        fileCount: 18,
-      ),
-      const Job(
-        jobId: '4',
-        projectName: 'Rock formation',
-        outputFormat: 'stl',
-        meshDensity: 'high',
-        status: 'queued',
-        progress: 0,
-        stage: 'Queued',
-        fileCount: 61,
-      ),
-    ];
-
-    setState(() {
-      _jobs = placeholderJobs;
-      _isLoading = false;
-    });
+    try {
+      final jobs = await _api.listJobs();
+      if (!mounted) return;
+      setState(() {
+        _jobs = jobs;
+        _loadError = null;
+        _hasLoaded = true;
+      });
+    } on DioException catch (error) {
+      if (!mounted) return;
+      setState(() => _loadError = _apiErrorMessage(error));
+    } on FormatException catch (error) {
+      if (!mounted) return;
+      setState(() => _loadError = error.message);
+    } finally {
+      _requestInFlight = false;
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
-  // Shows which job was tapped. This can open a job details screen later.
   void _onJobTapped(Job job) {
-    // To add a details screen, navigate to it from here:
-    // Navigator.push(context, MaterialPageRoute(
-    //   builder: (_) => JobDetailScreen(jobId: job.jobId),
-    // ));
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Tapped: ${job.projectName}')));
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(job.projectName),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Status: ${job.status}'),
+            Text('Stage: ${job.stage} (${job.progress}%)'),
+            if (job.error != null && job.error!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                job.error!,
+                style: const TextStyle(color: Color(0xFFFF7770)),
+              ),
+            ],
+            if (job.status == 'completed') ...[
+              const SizedBox(height: 12),
+              SelectableText(
+                '${_api.baseUrl}/jobs/${job.jobId}/result',
+                style: const TextStyle(color: Color(0xFF5A8FD4)),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _onNewJobTapped() async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const NewProjectScreen()));
+    final submitted = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const NewProjectScreen()));
+    if (submitted == true) await _loadJobs();
+  }
+
+  String _apiErrorMessage(DioException error) {
+    final responseData = error.response?.data;
+    final detail = responseData is Map<String, dynamic>
+        ? responseData['detail']
+        : null;
+    return detail is String
+        ? detail
+        : error.message ?? 'Could not connect to the reconstruction server.';
   }
 
   void _onNavigationTapped(int index) {
@@ -254,7 +277,17 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
 
               // Show a spinner, an empty message, or the available jobs.
-              if (_isLoading)
+              if (_loadError != null && _hasLoaded)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Text(
+                      'Could not refresh jobs: $_loadError',
+                      style: const TextStyle(color: Color(0xFFFF7770)),
+                    ),
+                  ),
+                ),
+              if (_isLoading && !_hasLoaded)
                 // The jobs are still loading.
                 const SliverToBoxAdapter(
                   child: Padding(
@@ -263,6 +296,26 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: CircularProgressIndicator(
                         color: Color(0xFF5a8fd4),
                       ),
+                    ),
+                  ),
+                )
+              else if (_loadError != null && !_hasLoaded)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 32, 20, 0),
+                    child: Column(
+                      children: [
+                        Text(
+                          _loadError!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Color(0xFFFF7770)),
+                        ),
+                        const SizedBox(height: 12),
+                        TextButton(
+                          onPressed: _loadJobs,
+                          child: const Text('Retry'),
+                        ),
+                      ],
                     ),
                   ),
                 )

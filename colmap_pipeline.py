@@ -1,37 +1,39 @@
-import subprocess
-import os
 import logging
+import os
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+
+import trimesh
 
 from config import settings
 
 logger = logging.getLogger(__name__)
 
+_POISSON_DEPTH = {"low": 8, "medium": 10, "high": 12}
+_OUTPUT_EXTENSIONS = {"obj": ".obj", "glb": ".glb", "ply": ".ply", "stl": ".stl"}
+
 
 class ColmapError(Exception):
-    """Raised when a COLMAP stage fails."""
-    pass
+    """Raised when a COLMAP stage or mesh export fails."""
 
 
 def _run_command(stage_name: str, command: list[str]) -> None:
-    """
-    Run a COLMAP command via subprocess and raise ColmapError if it fails.
-    (Basically running the thing that maps the mesh then tells me if something goes wrong)
-    Logs stdout and stderr for debugging.
-    """
-    logger.info(f"[COLMAP] Starting stage: {stage_name}")
-    logger.debug(f"[COLMAP] Command: {' '.join(command)}")
+    logger.info("[COLMAP] Starting stage: %s", stage_name)
+    logger.debug("[COLMAP] Command: %s", " ".join(command))
 
     result = subprocess.run(
         command,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        check=False,
     )
 
     if result.stdout:
-        logger.debug(f"[COLMAP] stdout:\n{result.stdout}")
+        logger.debug("[COLMAP] stdout:\n%s", result.stdout)
     if result.stderr:
-        logger.debug(f"[COLMAP] stderr:\n{result.stderr}")
+        logger.debug("[COLMAP] stderr:\n%s", result.stderr)
 
     if result.returncode != 0:
         raise ColmapError(
@@ -39,120 +41,178 @@ def _run_command(stage_name: str, command: list[str]) -> None:
             f"stderr: {result.stderr.strip()}"
         )
 
-    logger.info(f"[COLMAP] Stage completed: {stage_name}")
+    logger.info("[COLMAP] Stage completed: %s", stage_name)
 
 
-def _feature_extraction(database_path: str, image_path: str) -> None:
-    """
-    Stage 1: Detect keypoints and descriptors in every image.
-    Results are stored in the SQLite database file.
-    (Looking for interesting points and descriptions of parts of the image)
-    """
-    _run_command(
-        "Feature Extraction",
-        [
-            "colmap", "feature_extractor",
-            "--database_path", database_path,
-            "--image_path", image_path,
-            "--ImageReader.single_camera", str(int(settings.colmap_single_camera)),
-            "--SiftExtraction.use_gpu", str(int(settings.colmap_use_gpu)),
-        ],
+def _find_sparse_model(sparse_output_path: str) -> str:
+    models = sorted(
+        (
+            path
+            for path in Path(sparse_output_path).iterdir()
+            if path.is_dir() and path.name.isdigit()
+        ),
+        key=lambda path: int(path.name),
     )
+    if not models:
+        raise ColmapError(
+            "Sparse reconstruction completed without producing a registered "
+            "camera model. Check the image overlap and camera motion."
+        )
+    return str(models[0])
 
 
-def _feature_matching(database_path: str) -> None:
-    """
-    Stage 2: Match keypoints across every pair of images.
-    Exhaustive matching compares all pairs — suitable for small photo sets (<100 images).
-    For larger sets, switch to sequential_matcher or vocab_tree_matcher.
-    (Piecing images together)
-    """
-    _run_command(
-        "Feature Matching",
-        [
-            "colmap", "exhaustive_matcher",
-            "--database_path", database_path,
-            "--SiftMatching.use_gpu", str(int(settings.colmap_use_gpu)),
-        ],
-    )
+def _export_mesh(mesh_path: str, output_path: str) -> None:
+    try:
+        mesh = trimesh.load(mesh_path, force="mesh")
+        if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:
+            raise ColmapError("COLMAP produced an empty mesh.")
+        mesh.export(output_path)
+    except (OSError, ValueError, TypeError) as error:
+        raise ColmapError(f"Could not export the reconstructed mesh: {error}") from error
 
 
-def _sparse_reconstruction(
-    database_path: str,
-    image_path: str,
-    sparse_output_path: str,
-) -> None:
-    """
-    Stage 3: Structure-from-Motion (SfM).
-    Uses matched features to estimate camera poses and produce a sparse point cloud.
-    Output is written to sparse_output_path as a COLMAP model (cameras.bin, images.bin, points3D.bin).
-    (Figures out where the camera was and what the 3D points are in space)
-    """
-    os.makedirs(sparse_output_path, exist_ok=True)
+def run_colmap(
+    job_id: str,
+    output_format: str,
+    mesh_density: str,
+    update_progress: Callable[[int, str], None],
+) -> str:
+    """Run sparse and dense reconstruction and export the requested mesh format."""
+    if output_format not in _OUTPUT_EXTENSIONS:
+        raise ValueError(f"Unsupported output format: {output_format}")
+    if mesh_density not in _POISSON_DEPTH:
+        raise ValueError(f"Unsupported mesh density: {mesh_density}")
 
-    _run_command(
-        "Sparse Reconstruction (SfM)",
-        [
-            "colmap", "mapper",
-            "--database_path", database_path,
-            "--image_path", image_path,
-            "--output_path", sparse_output_path,
-        ],
-    )
-
-
-def run_colmap(job_id: str, jobs: dict) -> str:
-    """
-    Run the full COLMAP SfM pipeline for a given job.
-
-    Stages:
-        1. Feature extraction - 33% progress
-        2. Feature matching  - 66% progress
-        3. Sparse reconstruction - 100% progress
-
-    Args:
-        job_id: The unique job identifier.
-        jobs:   The shared in-memory jobs dictionary (updated with progress/status).
-
-    Returns:
-        The path to the sparse reconstruction output folder.
-
-    Raises:
-        ColmapError: If any COLMAP stage fails.
-        FileNotFoundError: If the image folder for the job doesn't exist.
-    """
     image_path = os.path.join(settings.upload_dir, job_id)
     database_path = os.path.join(image_path, "database.db")
     sparse_output_path = os.path.join(settings.sparse_dir, job_id)
+    dense_output_path = os.path.join(settings.dense_dir, job_id)
+    output_path = os.path.join(
+        settings.output_dir,
+        f"{job_id}{_OUTPUT_EXTENSIONS[output_format]}",
+    )
 
-    if not os.path.exists(image_path):
-        raise FileNotFoundError(
-            f"Image folder not found for job '{job_id}': {image_path}"
-        )
+    if not os.path.isdir(image_path):
+        raise FileNotFoundError(f"Image folder not found for job '{job_id}': {image_path}")
 
-    try:
-        # --- Stage 1: Feature Extraction ---
-        jobs[job_id]["status"] = "processing"
-        jobs[job_id]["stage"] = "Feature Extraction"
-        _feature_extraction(database_path, image_path)
-        jobs[job_id]["progress"] = 33
+    os.makedirs(sparse_output_path, exist_ok=True)
+    os.makedirs(dense_output_path, exist_ok=True)
+    os.makedirs(settings.output_dir, exist_ok=True)
 
-        # --- Stage 2: Feature Matching ---
-        jobs[job_id]["stage"] = "Feature Matching"
-        _feature_matching(database_path)
-        jobs[job_id]["progress"] = 66
+    update_progress(5, "Feature Extraction")
+    _run_command(
+        "Feature Extraction",
+        [
+            settings.colmap_binary,
+            "feature_extractor",
+            "--database_path",
+            database_path,
+            "--image_path",
+            image_path,
+            "--ImageReader.single_camera",
+            str(int(settings.colmap_single_camera)),
+            "--FeatureExtraction.use_gpu",
+            str(int(settings.colmap_use_gpu)),
+        ],
+    )
 
-        # --- Stage 3: Sparse Reconstruction ---
-        jobs[job_id]["stage"] = "Sparse Reconstruction"
-        _sparse_reconstruction(database_path, image_path, sparse_output_path)
-        jobs[job_id]["progress"] = 100
+    update_progress(15, "Feature Matching")
+    _run_command(
+        "Feature Matching",
+        [
+            settings.colmap_binary,
+            "exhaustive_matcher",
+            "--database_path",
+            database_path,
+            "--FeatureMatching.use_gpu",
+            str(int(settings.colmap_use_gpu)),
+        ],
+    )
 
-        jobs[job_id]["stage"] = "Completed"
-        logger.info(f"[COLMAP] Pipeline finished for job {job_id}")
-        return sparse_output_path
+    update_progress(30, "Sparse Reconstruction")
+    _run_command(
+        "Sparse Reconstruction",
+        [
+            settings.colmap_binary,
+            "mapper",
+            "--database_path",
+            database_path,
+            "--image_path",
+            image_path,
+            "--output_path",
+            sparse_output_path,
+        ],
+    )
+    sparse_model_path = _find_sparse_model(sparse_output_path)
 
-    except ColmapError as e:
-        jobs[job_id]["status"] = "failed"
-        jobs[job_id]["error"] = str(e)
-        logger.error(f"[COLMAP] Pipeline failed for job {job_id}: {e}")
-        raise
+    update_progress(45, "Undistorting Images")
+    _run_command(
+        "Undistorting Images",
+        [
+            settings.colmap_binary,
+            "image_undistorter",
+            "--image_path",
+            image_path,
+            "--input_path",
+            sparse_model_path,
+            "--output_path",
+            dense_output_path,
+            "--output_type",
+            "COLMAP",
+        ],
+    )
+
+    update_progress(60, "Dense Stereo")
+    _run_command(
+        "Dense Stereo",
+        [
+            settings.colmap_binary,
+            "patch_match_stereo",
+            "--workspace_path",
+            dense_output_path,
+            "--workspace_format",
+            "COLMAP",
+            "--PatchMatchStereo.geom_consistency",
+            "true",
+        ],
+    )
+
+    fused_path = os.path.join(dense_output_path, "fused.ply")
+    update_progress(75, "Fusing Depth Maps")
+    _run_command(
+        "Fusing Depth Maps",
+        [
+            settings.colmap_binary,
+            "stereo_fusion",
+            "--workspace_path",
+            dense_output_path,
+            "--workspace_format",
+            "COLMAP",
+            "--input_type",
+            "geometric",
+            "--output_path",
+            fused_path,
+        ],
+    )
+
+    mesh_path = os.path.join(dense_output_path, "mesh.ply")
+    update_progress(88, "Meshing Point Cloud")
+    _run_command(
+        "Poisson Meshing",
+        [
+            settings.colmap_binary,
+            "poisson_mesher",
+            "--input_path",
+            fused_path,
+            "--output_path",
+            mesh_path,
+            "--PoissonMeshing.depth",
+            str(_POISSON_DEPTH[mesh_density]),
+        ],
+    )
+
+    update_progress(96, "Exporting Mesh")
+    _export_mesh(mesh_path, output_path)
+    update_progress(100, "Completed")
+    logger.info("[COLMAP] Pipeline finished for job %s", job_id)
+    return output_path

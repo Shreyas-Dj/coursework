@@ -1,18 +1,21 @@
-FROM python:3.11-slim-bookworm
+FROM colmap/colmap:latest
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    VIRTUAL_ENV=/opt/venv
+ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
 
 WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends colmap libgl1 libglib2.0-0 \
+    && apt-get install -y --no-install-recommends python3 python3-pip python3-venv \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN python3 -m venv "${VIRTUAL_ENV}" \
+    && "${VIRTUAL_ENV}/bin/pip" install --no-cache-dir -r requirements.txt
 
-COPY config.py colmap_pipeline.py ./
+COPY config.py colmap_pipeline.py worker.py ./
 COPY python-server/main_reciever.py ./main.py
 
 RUN mkdir -p uploads outputs sparse dense \

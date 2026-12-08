@@ -1,22 +1,19 @@
 // A reusable widget that displays a single job as a card in the home screen list.
 // Receives a Job object and an onTap callback — it doesn't manage any state itself.
- 
+
 import 'package:flutter/material.dart';
+
 import '../models/job.dart';
- 
+
 class JobCard extends StatelessWidget {
   // The job data to display
   final Job job;
- 
+
   // Called when the user taps the card — the home screen handles navigation
   final VoidCallback onTap;
- 
-  const JobCard({
-    super.key,
-    required this.job,
-    required this.onTap,
-  });
- 
+
+  const JobCard({super.key, required this.job, required this.onTap});
+
   // Returns the badge colour and label text based on the job's current status
   _BadgeStyle _getBadgeStyle(String status) {
     switch (status) {
@@ -47,24 +44,21 @@ class JobCard extends StatelessWidget {
         );
     }
   }
- 
+
   @override
   Widget build(BuildContext context) {
     // Resolve the badge colours and label for this job's status
     final badge = _getBadgeStyle(job.status);
- 
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         // No border or radius here — the parent container in home_screen.dart
         // handles the outer shape and groups all cards together
-        decoration: const BoxDecoration(
-          color: Color(0xFF1c1c1a),
-        ),
+        decoration: const BoxDecoration(color: Color(0xFF1c1c1a)),
         child: Row(
           children: [
- 
             // Left icon representing the job type
             Container(
               width: 46,
@@ -79,9 +73,9 @@ class JobCard extends StatelessWidget {
                 size: 22,
               ),
             ),
- 
+
             const SizedBox(width: 12),
- 
+
             // Middle section: job name, format, density, and photo count
             Expanded(
               child: Column(
@@ -100,6 +94,7 @@ class JobCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   // Subtitle: output format, mesh density, and number of photos
                   Text(
+                    '${_capitalize(job.objectSize)} · '
                     '${job.outputFormat.toUpperCase()} · '
                     '${_capitalize(job.meshDensity)} density · '
                     '${job.fileCount} photos',
@@ -111,16 +106,19 @@ class JobCard extends StatelessWidget {
                 ],
               ),
             ),
- 
+
             const SizedBox(width: 10),
- 
+
             // Right section: status badge and optional progress bar
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 // Coloured status badge
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: badge.background,
                     borderRadius: BorderRadius.circular(20),
@@ -134,7 +132,7 @@ class JobCard extends StatelessWidget {
                     ),
                   ),
                 ),
- 
+
                 // Only show the progress bar when the job is actively processing
                 if (job.status == 'processing') ...[
                   const SizedBox(height: 6),
@@ -171,32 +169,28 @@ class JobCard extends StatelessWidget {
                 ],
               ],
             ),
- 
+
             const SizedBox(width: 8),
- 
+
             // Chevron arrow indicating the card is tappable
-            const Icon(
-              Icons.chevron_right,
-              color: Color(0xFF444444),
-              size: 18,
-            ),
+            const Icon(Icons.chevron_right, color: Color(0xFF444444), size: 18),
           ],
         ),
       ),
     );
   }
- 
+
   // Helper to capitalise the first letter of a string (e.g. "high" → "High")
   String _capitalize(String s) =>
       s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }
- 
+
 // Private helper class to bundle badge colour and label together
 class _BadgeStyle {
   final Color background;
   final Color textColor;
   final String label;
- 
+
   _BadgeStyle({
     required this.background,
     required this.textColor,
