@@ -1,18 +1,18 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
+import '../services/app_preferences.dart';
+import '../services/storage_service.dart';
+
 // Colors used throughout the dark camera screen.
-const _backgroundColor = Color(0xFF111111);
-const _surfaceColor = Color(0xFF1C1C1A);
-const _accentColor = Color(0xFF25B4E8);
+const _backgroundColor = Color(0xFF101110);
+const _surfaceColor = Color(0xFF191B18);
+const _accentColor = Color(0xFFC6F36A);
 const _primaryTextColor = Color(0xFFF0F0EE);
 const _mutedTextColor = Color(0xFF888888);
-const List<Color> _captureAccentStops = [
-  Color(0xFF25B4E8),
-  Color(0xFF3BD5C1),
-  Color(0xFFB38BFF),
-  Color(0xFFFFB454),
-];
 
 class CaptureScreen extends StatefulWidget {
   const CaptureScreen({super.key});
@@ -33,6 +33,9 @@ class _CaptureScreenState extends State<CaptureScreen>
   bool _isInitializing = false;
   bool _isCapturing = false;
   bool _flashEnabled = false;
+  bool _showGridOverlay = true;
+  bool _photoCountReminderEnabled = true;
+  int _photoCountReminder = 30;
   // Start with the rear camera when one is available.
   CameraLensDirection _lensDirection = CameraLensDirection.back;
 
@@ -41,6 +44,9 @@ class _CaptureScreenState extends State<CaptureScreen>
     super.initState();
     // Watch for the app being paused so we can release the camera safely.
     WidgetsBinding.instance.addObserver(this);
+    _showGridOverlay = AppPreferences.showGridOverlay;
+    _photoCountReminderEnabled = AppPreferences.photoCountReminderEnabled;
+    _photoCountReminder = AppPreferences.photoCountReminder;
     // Turn on the camera as soon as this screen opens.
     _initializeCamera();
   }
@@ -156,6 +162,7 @@ class _CaptureScreenState extends State<CaptureScreen>
     try {
       // Take a photo and add it to the strip of captured photos.
       final photo = await controller.takePicture();
+      await AppPreferences.addTemporaryPhoto(photo.path);
       if (!mounted) return;
       setState(() => _photos.add(photo));
     } on CameraException catch (error) {
@@ -231,6 +238,15 @@ class _CaptureScreenState extends State<CaptureScreen>
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Future<void> _removePhoto(XFile photo) async {
+    if (mounted) setState(() => _photos.remove(photo));
+    try {
+      await StorageService.clearTemporaryPhotos(paths: [photo.path]);
+    } on FileSystemException catch (error) {
+      debugPrint('Could not remove temporary photo: $error');
+    }
+  }
+
   void _reviewPhoto(XFile photo) {
     // Open a larger preview so the photo can be checked or removed.
     showDialog<void>(
@@ -242,9 +258,7 @@ class _CaptureScreenState extends State<CaptureScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(18),
-              ),
+              borderRadius: BorderRadius.zero,
               child: FutureBuilder(
                 future: photo.readAsBytes(),
                 builder: (context, snapshot) {
@@ -278,7 +292,7 @@ class _CaptureScreenState extends State<CaptureScreen>
                   ),
                   TextButton(
                     onPressed: () {
-                      setState(() => _photos.remove(photo));
+                      unawaited(_removePhoto(photo));
                       Navigator.of(dialogContext).pop();
                     },
                     child: const Text(
@@ -319,7 +333,7 @@ class _CaptureScreenState extends State<CaptureScreen>
               // Show the camera picture, or an explanation if the camera is unavailable.
               Expanded(
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(22),
+                  borderRadius: BorderRadius.zero,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -327,7 +341,9 @@ class _CaptureScreenState extends State<CaptureScreen>
                         CameraPreview(controller)
                       else
                         _buildCameraPlaceholder(),
-                      if (controller != null && controller.value.isInitialized)
+                      if (_showGridOverlay &&
+                          controller != null &&
+                          controller.value.isInitialized)
                         const IgnorePointer(child: _ViewfinderOverlay()),
                       Positioned(
                         top: 14,
@@ -417,9 +433,9 @@ class _CaptureScreenState extends State<CaptureScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                count < 30
-                    ? 'Move around your subject for full coverage'
-                    : 'Great coverage. Keep going for extra detail',
+                _photoCountReminderEnabled && count >= _photoCountReminder
+                    ? 'Target reached. Add extra angles for detail'
+                    : 'Move around your subject for full coverage',
                 style: const TextStyle(color: _mutedTextColor, fontSize: 12),
               ),
             ],
@@ -429,8 +445,8 @@ class _CaptureScreenState extends State<CaptureScreen>
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             color: _surfaceColor,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFF2E2E2B)),
+            borderRadius: BorderRadius.zero,
+            border: Border.all(color: const Color(0xFF343832)),
           ),
           child: Row(
             children: [
@@ -448,10 +464,11 @@ class _CaptureScreenState extends State<CaptureScreen>
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const Text(
-                ' / 30+',
-                style: TextStyle(color: _mutedTextColor, fontSize: 12),
-              ),
+              if (_photoCountReminderEnabled)
+                Text(
+                  ' / $_photoCountReminder+',
+                  style: const TextStyle(color: _mutedTextColor, fontSize: 12),
+                ),
             ],
           ),
         ),
@@ -534,8 +551,8 @@ class _CaptureScreenState extends State<CaptureScreen>
         width: double.infinity,
         decoration: BoxDecoration(
           color: _surfaceColor,
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: const Color(0xFF2E2E2B)),
+          borderRadius: BorderRadius.zero,
+          border: Border.all(color: const Color(0xFF343832)),
         ),
         child: const Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -563,7 +580,7 @@ class _CaptureScreenState extends State<CaptureScreen>
               child: GestureDetector(
                 onTap: () => _reviewPhoto(photo),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.zero,
                   child: FutureBuilder(
                     future: photo.readAsBytes(),
                     builder: (context, snapshot) => Container(
@@ -618,7 +635,7 @@ class _CaptureScreenState extends State<CaptureScreen>
                 : GestureDetector(
                     onTap: () => _reviewPhoto(_photos.last),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.zero,
                       child: FutureBuilder(
                         future: _photos.last.readAsBytes(),
                         builder: (context, snapshot) => Container(
@@ -646,7 +663,6 @@ class _CaptureScreenState extends State<CaptureScreen>
                 width: 70,
                 height: 70,
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
                   border: Border.all(
                     color: controllerReady
                         ? _primaryTextColor
@@ -657,7 +673,6 @@ class _CaptureScreenState extends State<CaptureScreen>
                 padding: const EdgeInsets.all(6),
                 child: Container(
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
                     color: controllerReady
                         ? _primaryTextColor
                         : const Color(0xFF555555),
@@ -693,19 +708,7 @@ class _CaptureScreenState extends State<CaptureScreen>
     );
   }
 
-  Color get _activeAccentColor {
-    final progress = (_photos.length / 30).clamp(0.0, 1.0).toDouble();
-    final position = progress * (_captureAccentStops.length - 1);
-    final startIndex = position.floor();
-    if (startIndex >= _captureAccentStops.length - 1) {
-      return _captureAccentStops.last;
-    }
-    return Color.lerp(
-      _captureAccentStops[startIndex],
-      _captureAccentStops[startIndex + 1],
-      position - startIndex,
-    )!;
-  }
+  Color get _activeAccentColor => _accentColor;
 
   String get _captureGuidanceMessage {
     final count = _photos.length;
@@ -750,9 +753,11 @@ class _IconControl extends StatelessWidget {
       label: label,
       child: Material(
         color: active ? accentColor.withValues(alpha: 0.16) : _surfaceColor,
-        shape: const CircleBorder(),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
         child: InkWell(
-          customBorder: const CircleBorder(),
+          customBorder: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.zero,
+          ),
           onTap: enabled ? onPressed : null,
           child: SizedBox(
             width: 40,

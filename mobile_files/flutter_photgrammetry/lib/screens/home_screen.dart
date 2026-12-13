@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import 'new_project_screen.dart';
+import 'settings_screen.dart';
 import '../models/job.dart';
 import '../services/photogrammetry_api.dart';
 import '../widgets/job_card.dart';
@@ -96,7 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 12),
               SelectableText(
                 '${_api.baseUrl}/jobs/${job.jobId}/result',
-                style: const TextStyle(color: Color(0xFF5A8FD4)),
+                style: const TextStyle(color: Color(0xFFC6F36A)),
               ),
             ],
           ],
@@ -128,12 +129,18 @@ class _HomeScreenState extends State<HomeScreen> {
         : error.message ?? 'Could not connect to the reconstruction server.';
   }
 
-  void _onNavigationTapped(int index) {
+  Future<void> _onNavigationTapped(int index) async {
     if (index == 2) {
-      // The Capture tab opens the new project flow to match the scan workflow.
       _onNewJobTapped();
+    } else if (index == 3) {
+      setState(() => _selectedNavIndex = index);
+      await Navigator.of(
+        context,
+      ).push<void>(MaterialPageRoute(builder: (_) => const SettingsScreen()));
+      if (!mounted) return;
+      setState(() => _selectedNavIndex = 0);
+      await _loadJobs();
     } else {
-      // Other menu items just update which item looks selected.
       setState(() => _selectedNavIndex = index);
     }
   }
@@ -141,15 +148,15 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF111111),
+      backgroundColor: const Color(0xFF101110),
 
       // Keep the page safe from the phone's system bars and let it scroll.
       body: SafeArea(
         child: RefreshIndicator(
           // Pull down to load the jobs again.
           onRefresh: _loadJobs,
-          color: const Color(0xFF5a8fd4),
-          backgroundColor: const Color(0xFF1c1c1a),
+          color: const Color(0xFFC6F36A),
+          backgroundColor: const Color(0xFF191B18),
           child: CustomScrollView(
             slivers: [
               // App name and short description.
@@ -164,12 +171,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         style: TextStyle(
                           fontSize: 26,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFFf0f0ee),
+                          color: Color(0xFFF1F3EC),
                         ),
                       ),
                       SizedBox(height: 3),
                       Text(
-                        '3D mesh reconstruction',
+                        'Photos to Mesh',
                         style: TextStyle(
                           fontSize: 14,
                           color: Color(0xFF888888),
@@ -192,8 +199,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         vertical: 14,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFf0f0ee),
-                        borderRadius: BorderRadius.circular(14),
+                        color: const Color(0xFFC6F36A),
+                        borderRadius: BorderRadius.zero,
                       ),
                       child: Row(
                         children: [
@@ -202,12 +209,12 @@ class _HomeScreenState extends State<HomeScreen> {
                             width: 36,
                             height: 36,
                             decoration: BoxDecoration(
-                              color: const Color(0xFF111111),
-                              borderRadius: BorderRadius.circular(10),
+                              color: const Color(0xFF101110),
+                              borderRadius: BorderRadius.zero,
                             ),
                             child: const Icon(
                               Icons.add,
-                              color: Color(0xFFf0f0ee),
+                              color: Color(0xFFF1F3EC),
                               size: 20,
                             ),
                           ),
@@ -294,7 +301,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: EdgeInsets.only(top: 48),
                     child: Center(
                       child: CircularProgressIndicator(
-                        color: Color(0xFF5a8fd4),
+                        color: Color(0xFFC6F36A),
                       ),
                     ),
                   ),
@@ -327,10 +334,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(32),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1c1c1a),
-                        borderRadius: BorderRadius.circular(14),
+                        color: const Color(0xFF191B18),
+                        borderRadius: BorderRadius.zero,
                         border: Border.all(
-                          color: const Color(0xFF2e2e2b),
+                          color: const Color(0xFF343832),
                           width: 0.5,
                         ),
                       ),
@@ -362,11 +369,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   sliver: SliverToBoxAdapter(
                     child: ClipRRect(
                       // Round the outside corners of the whole job list.
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.zero,
                       child: Container(
                         decoration: BoxDecoration(
-                          color: const Color(0xFF1c1c1a),
-                          borderRadius: BorderRadius.circular(14),
+                          color: const Color(0xFF191B18),
+                          borderRadius: BorderRadius.zero,
                         ),
                         child: Column(
                           children: [
@@ -380,7 +387,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 const Divider(
                                   height: 1,
                                   thickness: 0.5,
-                                  color: Color(0xFF2e2e2b),
+                                  color: Color(0xFF343832),
                                   indent: 74, // Line up the divider with the job text.
                                 ),
                             ],
@@ -399,9 +406,9 @@ class _HomeScreenState extends State<HomeScreen> {
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedNavIndex,
         onTap: _onNavigationTapped,
-        backgroundColor: const Color(0xFF161614),
-        selectedItemColor: const Color(0xFFf0f0ee),
-        unselectedItemColor: const Color(0xFF555555),
+        backgroundColor: const Color(0xFF191B18),
+        selectedItemColor: const Color(0xFFC6F36A),
+        unselectedItemColor: const Color(0xFF92978C),
         type: BottomNavigationBarType.fixed,
         selectedFontSize: 10,
         unselectedFontSize: 10,

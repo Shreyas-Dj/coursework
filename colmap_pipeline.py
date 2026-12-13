@@ -1,3 +1,5 @@
+"""Run COLMAP's reconstruction stages and export a finished 3D mesh."""
+
 import logging
 import os
 import subprocess
@@ -19,6 +21,7 @@ class ColmapError(Exception):
 
 
 def _run_command(stage_name: str, command: list[str]) -> None:
+    """Run one COLMAP command and turn a non-zero exit into a clear error."""
     logger.info("[COLMAP] Starting stage: %s", stage_name)
     logger.debug("[COLMAP] Command: %s", " ".join(command))
 
@@ -45,6 +48,7 @@ def _run_command(stage_name: str, command: list[str]) -> None:
 
 
 def _find_sparse_model(sparse_output_path: str) -> str:
+    """Find the first numbered model folder created by COLMAP's mapper."""
     models = sorted(
         (
             path
@@ -62,6 +66,7 @@ def _find_sparse_model(sparse_output_path: str) -> str:
 
 
 def _export_mesh(mesh_path: str, output_path: str) -> None:
+    """Load the COLMAP mesh, reject empty results, and save the chosen format."""
     try:
         mesh = trimesh.load(mesh_path, force="mesh")
         if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:
@@ -83,6 +88,7 @@ def run_colmap(
     if mesh_density not in _POISSON_DEPTH:
         raise ValueError(f"Unsupported mesh density: {mesh_density}")
 
+    # Keep each job's inputs, intermediate files, and final model in its own paths.
     image_path = os.path.join(settings.upload_dir, job_id)
     database_path = os.path.join(image_path, "database.db")
     sparse_output_path = os.path.join(settings.sparse_dir, job_id)
@@ -92,6 +98,7 @@ def run_colmap(
         f"{job_id}{_OUTPUT_EXTENSIONS[output_format]}",
     )
 
+    # Stop early if the API has not saved the job's uploaded photos.
     if not os.path.isdir(image_path):
         raise FileNotFoundError(f"Image folder not found for job '{job_id}': {image_path}")
 

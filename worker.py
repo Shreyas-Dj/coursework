@@ -1,60 +1,34 @@
-import logging
+"""Run one queued job and save its progress and result in SQLite."""
 
-from redis import Redis
+import logging
+from typing import Any
 
 from colmap_pipeline import run_colmap
-from config import settings
+from job_database import JobDatabase
 
 logger = logging.getLogger(__name__)
 
-redis_client = Redis.from_url(settings.redis_url, decode_responses=True)
 
-
-def _job_key(job_id: str) -> str:
-    return f"photogrammetry:job:{job_id}"
-
-
-def _update_progress(job_id: str, progress: int, stage: str) -> None:
-    redis_client.hset(
-        _job_key(job_id),
-        mapping={"status": "processing", "progress": progress, "stage": stage},
-    )
-
-
-def process_job(job_id: str) -> None:
-    record = redis_client.hgetall(_job_key(job_id))
-    if not record:
-        raise RuntimeError(f"Job '{job_id}' was not found in Redis.")
-
+def process_job(job: dict[str, Any], database: JobDatabase) -> None:
+    """Run one claimed reconstruction and persist its state in SQLite."""
+    # The dispatcher passes the saved job record, including the unique job ID.
+    job_id = str(job["job_id"])
     try:
+        # COLMAP reports each stage through this callback so the app can show progress.
         output_path = run_colmap(
             job_id=job_id,
-            output_format=record["output_format"],
-            mesh_density=record["mesh_density"],
-            update_progress=lambda progress, stage: _update_progress(
+            output_format=str(job["output_format"]),
+            mesh_density=str(job["mesh_density"]),
+            update_progress=lambda progress, stage: database.update_progress(
                 job_id, progress, stage
             ),
         )
     except Exception as error:
-        redis_client.hset(
-            _job_key(job_id),
-            mapping={
-                "status": "failed",
-                "stage": "Failed",
-                "error": str(error),
-            },
-        )
+        # Keep the failure message with the job so the phone can display it.
+        database.fail_job(job_id, str(error))
         logger.exception("Reconstruction failed for job %s", job_id)
-        raise
+        return
 
-    redis_client.hset(
-        _job_key(job_id),
-        mapping={
-            "status": "completed",
-            "progress": 100,
-            "stage": "Completed",
-            "output_file": output_path,
-            "error": "",
-        },
-    )
+    # Save the output path and mark the job complete after all stages succeed.
+    database.complete_job(job_id, output_path)
     logger.info("Reconstruction completed for job %s", job_id)

@@ -1,23 +1,41 @@
 import 'package:dio/dio.dart';
 
 import '../models/job.dart';
+import 'app_preferences.dart';
 
 class PhotogrammetryApi {
-  PhotogrammetryApi()
-    : _dio = Dio(
-        BaseOptions(
-          baseUrl: const String.fromEnvironment(
-            'API_BASE_URL',
-            defaultValue: 'http://10.0.2.2:8000',
-          ),
-          connectTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 30),
-        ),
-      );
+  PhotogrammetryApi() : _dio = _sharedDio;
+
+  static final Dio _sharedDio = Dio(
+    BaseOptions(
+      baseUrl: AppPreferences.serverBaseUrl,
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 30),
+    ),
+  );
 
   final Dio _dio;
 
+  static void setBaseUrl(String value) {
+    _sharedDio.options.baseUrl = value.trim().replaceFirst(RegExp(r'/+$'), '');
+  }
+
   String get baseUrl => _dio.options.baseUrl;
+
+  Future<void> checkHealth() async {
+    await _dio.get<void>('/health');
+  }
+
+  static Future<void> testHealthAt(String baseUrl) async {
+    final client = Dio(
+      BaseOptions(
+        baseUrl: baseUrl.trim().replaceFirst(RegExp(r'/+$'), ''),
+        connectTimeout: const Duration(seconds: 5),
+        receiveTimeout: const Duration(seconds: 5),
+      ),
+    );
+    await client.get<void>('/health');
+  }
 
   Future<List<Job>> listJobs() async {
     final response = await _dio.get<List<dynamic>>('/jobs');

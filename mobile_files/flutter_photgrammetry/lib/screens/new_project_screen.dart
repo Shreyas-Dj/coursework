@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
 
 import 'capture_screen.dart';
+import '../services/app_preferences.dart';
 import '../services/photogrammetry_api.dart';
+import '../services/storage_service.dart';
 
 class NewProjectScreen extends StatefulWidget {
   const NewProjectScreen({super.key});
@@ -32,6 +36,9 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
   void initState() {
     super.initState();
     _nameController.text = _draftName;
+    _draftObjectSize = AppPreferences.defaultObjectSize;
+    _draftOutputFormat = AppPreferences.defaultOutputFormat;
+    _draftMeshDensity = AppPreferences.defaultMeshDensity;
   }
 
   @override
@@ -77,6 +84,11 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
         meshDensity: _meshDensity,
         photoPaths: _capturedPhotoPaths,
       );
+      try {
+        await StorageService.clearTemporaryPhotos(paths: _capturedPhotoPaths);
+      } on FileSystemException catch (error) {
+        debugPrint('Uploaded photos could not be removed from cache: $error');
+      }
       if (mounted) Navigator.of(context).pop(true);
     } on DioException catch (error) {
       if (mounted) {
@@ -109,9 +121,9 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF111111),
+      backgroundColor: const Color(0xFF101110),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF111111),
+        backgroundColor: const Color(0xFF101110),
         foregroundColor: const Color(0xFFF0F0EE),
         elevation: 0,
         leading: IconButton(
@@ -159,19 +171,19 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
                     hintText: 'Red Mug, Trainers, Vase...',
                     hintStyle: const TextStyle(color: Color(0xFF666666)),
                     filled: true,
-                    fillColor: const Color(0xFF1C1C1A),
+                    fillColor: const Color(0xFF191B18),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.zero,
                       borderSide: BorderSide.none,
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.zero,
                       borderSide: BorderSide.none,
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.zero,
                       borderSide: const BorderSide(
-                        color: Color(0xFF5A8FD4),
+                        color: Color(0xFFC6F36A),
                         width: 1.2,
                       ),
                     ),
@@ -186,9 +198,9 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
                 _segmentedChoiceRow(
                   values: const ['Small', 'Medium', 'Large'],
                   value: _objectSize,
-                  selectedColor: const Color(0xFF25B4E8),
+                  selectedColor: const Color(0xFFC6F36A),
                   textColor: const Color(0xFFF0F0EE),
-                  selectedTextColor: const Color(0xFF111111),
+                  selectedTextColor: const Color(0xFF101110),
                   onChanged: (value) =>
                       setState(() => _draftObjectSize = value),
                 ),
@@ -197,16 +209,16 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1C1C1A),
-                    borderRadius: BorderRadius.circular(14),
+                    color: const Color(0xFF191B18),
+                    borderRadius: BorderRadius.zero,
                   ),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
                       isExpanded: true,
                       value: _outputFormat,
-                      dropdownColor: const Color(0xFF1C1C1A),
+                      dropdownColor: const Color(0xFF191B18),
                       icon: const Icon(Icons.arrow_drop_down_rounded),
-                      style: const TextStyle(color: Color(0xFFF0F0EE)),
+                      style: const TextStyle(color: Color(0xFFC6EC7A)),
                       items: const [
                         DropdownMenuItem(value: 'OBJ', child: Text('OBJ')),
                         DropdownMenuItem(value: 'GLB', child: Text('GLB')),
@@ -226,9 +238,9 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
                 _segmentedChoiceRow(
                   values: const ['Low', 'Medium', 'High'],
                   value: _meshDensity,
-                  selectedColor: const Color(0xFF3BD5C1),
+                  selectedColor: const Color(0xFFC6F36A),
                   textColor: const Color(0xFFF0F0EE),
-                  selectedTextColor: const Color(0xFF111111),
+                  selectedTextColor: const Color(0xFF101110),
                   onChanged: (value) =>
                       setState(() => _draftMeshDensity = value),
                 ),
@@ -237,10 +249,10 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1C1C1A),
-                    borderRadius: BorderRadius.circular(16),
+                    color: const Color(0xFF191B18),
+                    borderRadius: BorderRadius.zero,
                     border: Border.all(
-                      color: const Color(0xFF2E2E2B),
+                      color: const Color(0xFF343832),
                       width: 1,
                     ),
                   ),
@@ -251,7 +263,7 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
                         children: const [
                           Icon(
                             Icons.lightbulb_outline_rounded,
-                            color: Color(0xFF25B4E8),
+                            color: Color(0xFFC6F36A),
                             size: 18,
                           ),
                           SizedBox(width: 8),
@@ -308,11 +320,11 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
                         ? _startCapture
                         : _submitProject,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF25B4E8),
-                      foregroundColor: const Color(0xFF111111),
+                      backgroundColor: const Color(0xFFC6F36A),
+                      foregroundColor: const Color(0xFF101110),
                       minimumSize: const Size.fromHeight(52),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.zero,
                       ),
                     ),
                     child: _isSubmitting
@@ -351,9 +363,9 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1C1A),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF2E2E2B), width: 1),
+        color: const Color(0xFF191B18),
+        borderRadius: BorderRadius.zero,
+        border: Border.all(color: const Color(0xFF343832), width: 1),
       ),
       child: Row(
         children: values.map((option) {
@@ -368,7 +380,7 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
                   color: isSelected ? selectedColor : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.zero,
                 ),
                 child: Text(
                   option,

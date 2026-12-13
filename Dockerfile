@@ -15,10 +15,10 @@ COPY requirements.txt .
 RUN python3 -m venv "${VIRTUAL_ENV}" \
     && "${VIRTUAL_ENV}/bin/pip" install --no-cache-dir -r requirements.txt
 
-COPY config.py colmap_pipeline.py worker.py ./
+COPY config.py colmap_pipeline.py worker.py job_database.py job_dispatcher.py ./
 COPY python-server/main_reciever.py ./main.py
 
-RUN mkdir -p uploads outputs sparse dense \
+RUN mkdir -p data uploads outputs sparse dense \
     && useradd --create-home --uid 10001 app \
     && chown -R app:app /app
 

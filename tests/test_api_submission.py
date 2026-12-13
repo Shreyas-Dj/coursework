@@ -1,76 +1,67 @@
-import asyncio
-import io
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
-from starlette.datastructures import Headers, UploadFile
+from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python-server"))
 import main_reciever
 from config import settings
 
 
-class FakeRedis:
-    def __init__(self) -> None:
-        self.hashes: dict[str, dict[str, str]] = {}
-        self.sorted_sets: dict[str, dict[str, float]] = {}
-
-    async def hset(self, key: str, mapping: dict[str, str]) -> None:
-        self.hashes.setdefault(key, {}).update(mapping)
-
-    async def zadd(self, key: str, values: dict[str, float]) -> None:
-        self.sorted_sets.setdefault(key, {}).update(values)
-
-
-class FakeQueue:
-    def __init__(self) -> None:
-        self.job: tuple[object, tuple[object, ...], dict[str, object]] | None = None
-
-    def enqueue(self, function: object, *args: object, **kwargs: object) -> None:
-        self.job = (function, args, kwargs)
-
-
-class JobSubmissionTests(unittest.IsolatedAsyncioTestCase):
-    async def test_upload_is_saved_and_job_is_queued(self) -> None:
-        fake_redis = FakeRedis()
-        fake_queue = FakeQueue()
-        file_count = settings.min_images
-        files = [
-            UploadFile(
-                filename=f"capture-{index}.jpg",
-                file=io.BytesIO(b"image-data"),
-                headers=Headers({"content-type": "image/jpeg"}),
+class SubmissionValidationTests(unittest.TestCase):
+    def test_rejects_unsupported_files_without_creating_jobs(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            app = main_reciever.create_app(
+                database_path=root / "jobs.sqlite3",
+                upload_dir=root / "uploads",
+                output_dir=root / "outputs",
+                sparse_dir=root / "sparse",
+                dense_dir=root / "dense",
             )
-            for index in range(file_count)
-        ]
-
-        with tempfile.TemporaryDirectory() as upload_dir:
-            with (
-                patch.object(settings, "upload_dir", upload_dir),
-                patch.object(main_reciever, "redis_client", fake_redis),
-                patch.object(main_reciever, "job_queue", fake_queue),
-            ):
-                response = await main_reciever.create_job(
-                    project_name="Test model",
-                    object_size="medium",
-                    output_format="glb",
-                    mesh_density="high",
-                    files=files,
+            with TestClient(app) as client:
+                response = client.post(
+                    "/jobs",
+                    data={
+                        "project_name": "Invalid upload",
+                        "object_size": "small",
+                        "output_format": "obj",
+                        "mesh_density": "low",
+                    },
+                    files=[
+                        ("files", (f"source-{index}.txt", b"not-image", "text/plain"))
+                        for index in range(settings.min_images)
+                    ],
                 )
+                self.assertEqual(response.status_code, 415, response.text)
+                self.assertEqual(client.get("/jobs").json(), [])
+                self.assertEqual(client.get("/jobs/not-a-job").status_code, 404)
 
-                job_id = response["job_id"]
-                self.assertEqual(response["status"], "queued")
-                self.assertEqual(len(response["files"]), file_count)
-                self.assertTrue((Path(upload_dir) / job_id / "0000.jpg").is_file())
-                self.assertEqual(
-                    fake_redis.hashes[f"photogrammetry:job:{job_id}"]["status"],
-                    "queued",
+    def test_rejects_blank_project_name(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            app = main_reciever.create_app(
+                database_path=root / "jobs.sqlite3",
+                upload_dir=root / "uploads",
+                output_dir=root / "outputs",
+                sparse_dir=root / "sparse",
+                dense_dir=root / "dense",
+            )
+            with TestClient(app) as client:
+                response = client.post(
+                    "/jobs",
+                    data={
+                        "project_name": "   ",
+                        "object_size": "small",
+                        "output_format": "obj",
+                        "mesh_density": "low",
+                    },
+                    files=[("files", ("source.jpg", b"image", "image/jpeg"))] * 20,
                 )
-                self.assertEqual(fake_queue.job[1], (job_id,))
-                self.assertEqual(fake_queue.job[2]["job_id"], job_id)
+                self.assertEqual(response.status_code, 422, response.text)
+                self.assertEqual(client.get("/jobs").json(), [])
 
 
 if __name__ == "__main__":

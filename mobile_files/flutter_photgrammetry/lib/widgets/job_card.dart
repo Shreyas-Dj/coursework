@@ -26,7 +26,7 @@ class JobCard extends StatelessWidget {
       case 'processing':
         return _BadgeStyle(
           background: const Color(0xFF1e2535),
-          textColor: const Color(0xFF5a8fd4),
+          textColor: const Color(0xFFC6F36A),
           label: 'Processing',
         );
       case 'failed':
@@ -65,11 +65,11 @@ class JobCard extends StatelessWidget {
               height: 46,
               decoration: BoxDecoration(
                 color: const Color(0xFF2a2a28),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.zero,
               ),
               child: const Icon(
                 Icons.view_in_ar_rounded,
-                color: Color(0xFF5a8fd4),
+                color: Color(0xFFC6F36A),
                 size: 22,
               ),
             ),
@@ -121,7 +121,7 @@ class JobCard extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: badge.background,
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.zero,
                   ),
                   child: Text(
                     badge.label,
@@ -149,7 +149,7 @@ class JobCard extends StatelessWidget {
                             minHeight: 3,
                             backgroundColor: const Color(0xFF2a2a28),
                             valueColor: const AlwaysStoppedAnimation<Color>(
-                              Color(0xFF5a8fd4),
+                              Color(0xFFC6F36A),
                             ),
                           ),
                         ),

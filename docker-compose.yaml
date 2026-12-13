@@ -1,55 +1,18 @@
 services:
-  redis:
-    image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    restart: unless-stopped
-
   server:
     build:
       context: .
       dockerfile: Dockerfile
     environment:
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      DATABASE_PATH: /app/data/jobs.sqlite3
       MIN_IMAGES: ${MIN_IMAGES:-20}
       MAX_IMAGES: ${MAX_IMAGES:-200}
       COLMAP_USE_GPU: ${COLMAP_USE_GPU:-false}
+      COLMAP_SINGLE_CAMERA: ${COLMAP_SINGLE_CAMERA:-true}
     ports:
       - "8000:8000"
     volumes:
-      - uploads:/app/uploads
-      - outputs:/app/outputs
-      - sparse:/app/sparse
-      - dense:/app/dense
-    depends_on:
-      redis:
-        condition: service_healthy
-    restart: unless-stopped
-
-  worker:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    command:
-      [
-        "rq",
-        "worker",
-        "colmap",
-        "--url",
-        "${REDIS_URL:-redis://redis:6379/0}",
-      ]
-    environment:
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-      MIN_IMAGES: ${MIN_IMAGES:-20}
-      MAX_IMAGES: ${MAX_IMAGES:-200}
-      COLMAP_USE_GPU: ${COLMAP_USE_GPU:-false}
-    volumes:
+      - database:/app/data
       - uploads:/app/uploads
       - outputs:/app/outputs
       - sparse:/app/sparse
@@ -61,13 +24,10 @@ services:
             - driver: nvidia
               count: all
               capabilities: [gpu]
-    depends_on:
-      redis:
-        condition: service_healthy
     restart: unless-stopped
 
 volumes:
-  redis_data:
+  database:
   uploads:
   outputs:
   sparse:
