@@ -2,6 +2,12 @@
 __pycache__/
 .pytest_cache/
 
-# Ignore your upload and output directories
+# Ignore upload and output directories
 uploads/
 outputs/
+
+# Ignore local SQLite database
+data/
+
+# Ignore local environment settings
+.env
