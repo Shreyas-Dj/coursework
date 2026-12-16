@@ -285,69 +285,21 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 28),
-                if (_capturedPhotoPaths.isNotEmpty) ...[
-                  Text(
-                    '${_capturedPhotoPaths.length} photos ready to upload',
-                    style: const TextStyle(
-                      color: Color(0xFFBDBDBD),
-                      fontSize: 13,
-                    ),
-                  ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: _isSubmitting
-                          ? null
-                          : () => setState(() => _capturedPhotoPaths = []),
-                      child: const Text('Retake photos'),
-                    ),
-                  ),
-                ],
-                if (_submissionError != null) ...[
-                  Text(
-                    _submissionError!,
-                    style: const TextStyle(color: Color(0xFFFF7770)),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: !_isFormValid || _isSubmitting
-                        ? null
-                        : _capturedPhotoPaths.isEmpty
-                        ? _startCapture
-                        : _submitProject,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFC6F36A),
-                      foregroundColor: const Color(0xFF101110),
-                      minimumSize: const Size.fromHeight(52),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.zero,
-                      ),
-                    ),
-                    child: _isSubmitting
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(
-                            _capturedPhotoPaths.isEmpty
-                                ? 'Start Capture'
-                                : 'Submit ${_capturedPhotoPaths.length} Photos',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                            ),
-                          ),
-                  ),
-                ),
+                const SizedBox(height: 24),
               ],
             ),
           ),
         ),
+      ),
+      bottomNavigationBar: NewProjectActionBar(
+        photoCount: _capturedPhotoPaths.length,
+        isEnabled: _isFormValid,
+        isSubmitting: _isSubmitting,
+        errorMessage: _submissionError,
+        onRetake: () => setState(() => _capturedPhotoPaths = []),
+        onPrimaryAction: _capturedPhotoPaths.isEmpty
+            ? _startCapture
+            : _submitProject,
       ),
     );
   }
@@ -407,6 +359,103 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
           fontSize: 13,
           fontWeight: FontWeight.w600,
           color: Color(0xFFB5B5B5),
+        ),
+      ),
+    );
+  }
+}
+
+class NewProjectActionBar extends StatelessWidget {
+  const NewProjectActionBar({
+    super.key,
+    required this.photoCount,
+    required this.isEnabled,
+    required this.isSubmitting,
+    required this.onRetake,
+    required this.onPrimaryAction,
+    this.errorMessage,
+  });
+
+  final int photoCount;
+  final bool isEnabled;
+  final bool isSubmitting;
+  final String? errorMessage;
+  final VoidCallback onRetake;
+  final VoidCallback onPrimaryAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        decoration: const BoxDecoration(
+          color: Color(0xFF101110),
+          border: Border(top: BorderSide(color: Color(0xFF343832))),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (photoCount > 0) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$photoCount photos ready to upload',
+                      style: const TextStyle(
+                        color: Color(0xFFBDBDBD),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: isSubmitting ? null : onRetake,
+                    child: const Text('Retake photos'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (errorMessage != null) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  errorMessage!,
+                  style: const TextStyle(color: Color(0xFFFF7770)),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: !isEnabled || isSubmitting ? null : onPrimaryAction,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFC6F36A),
+                  foregroundColor: const Color(0xFF101110),
+                  minimumSize: const Size.fromHeight(52),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.zero,
+                  ),
+                ),
+                child: isSubmitting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(
+                        photoCount == 0
+                            ? 'Start Capture'
+                            : 'Submit $photoCount Photos',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+              ),
+            ),
+          ],
         ),
       ),
     );
