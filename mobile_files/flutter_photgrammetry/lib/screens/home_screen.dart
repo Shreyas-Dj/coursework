@@ -8,19 +8,22 @@ import 'package:flutter/material.dart';
 
 import 'new_project_screen.dart';
 import 'settings_screen.dart';
+import 'jobs_screen.dart';
 import '../models/job.dart';
 import '../services/photogrammetry_api.dart';
 import '../widgets/job_card.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.api});
+
+  final PhotogrammetryApi? api;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final _api = PhotogrammetryApi();
+  late final PhotogrammetryApi _api;
   Timer? _pollTimer;
 
   // True while the job list is being loaded.
@@ -38,6 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _api = widget.api ?? PhotogrammetryApi();
     // Load the job list when the home screen first opens.
     _loadJobs();
     _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _loadJobs());
@@ -145,262 +149,287 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Widget _buildHomeHeader() {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: const Text(
+              'Photogrammetry',
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFFF1F3EC),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: GestureDetector(
+            onTap: _onNewJobTapped,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: const BoxDecoration(
+                color: Color(0xFFC6F36A),
+                borderRadius: BorderRadius.zero,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF101110),
+                      borderRadius: BorderRadius.zero,
+                    ),
+                    child: const Icon(
+                      Icons.add,
+                      color: Color(0xFFF1F3EC),
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text(
+                      'New project',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF111111),
+                      ),
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right,
+                    color: Color(0xFF555555),
+                    size: 20,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF101110),
 
       // Keep the page safe from the phone's system bars and let it scroll.
-      body: SafeArea(
-        child: RefreshIndicator(
-          // Pull down to load the jobs again.
-          onRefresh: _loadJobs,
-          color: const Color(0xFFC6F36A),
-          backgroundColor: const Color(0xFF191B18),
-          child: CustomScrollView(
-            slivers: [
-              // App name and short description.
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      Text(
-                        'Photogrammetry',
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFFF1F3EC),
-                        ),
-                      ),
-                      SizedBox(height: 3),
-                      Text(
-                        'Photos to Mesh',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: Color(0xFF888888),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+      body: _selectedNavIndex == 1
+          ? JobsScreen(
+              jobs: _jobs,
+              isLoading: _isLoading,
+              hasLoaded: _hasLoaded,
+              loadError: _loadError,
+              onRefresh: _loadJobs,
+              onRetry: _loadJobs,
+              onJobTapped: _onJobTapped,
+            )
+          : SafeArea(
+              child: Column(
+                children: [
+                  _buildHomeHeader(),
+                  Expanded(
+                    child: RefreshIndicator(
+                      // Pull down to load the jobs again.
+                      onRefresh: _loadJobs,
+                      color: const Color(0xFFC6F36A),
+                      backgroundColor: const Color(0xFF191B18),
+                      child: CustomScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
 
-              // Tapping this button opens the camera to start a scan.
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                  child: GestureDetector(
-                    onTap: _onNewJobTapped,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFC6F36A),
-                        borderRadius: BorderRadius.zero,
-                      ),
-                      child: Row(
-                        children: [
-                          // Add icon shown at the left of the button.
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF101110),
-                              borderRadius: BorderRadius.zero,
-                            ),
-                            child: const Icon(
-                              Icons.add,
-                              color: Color(0xFFF1F3EC),
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          // Button title and short explanation.
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'New project',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w500,
-                                    color: Color(0xFF111111),
+                        slivers: [
+                          // Title above the recent jobs list.
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'RECENT JOBS',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                      color: Color(0xFF888888),
+                                      letterSpacing: 0.05,
+                                    ),
                                   ),
-                                ),
-                                SizedBox(height: 1),
-                                Text(
-                                  'Define scan settings before capture',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Color(0xFF555555),
+                                  TextButton(
+                                    onPressed: () =>
+                                        setState(() => _selectedNavIndex = 1),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: const Color(0xFF888888),
+                                      padding: EdgeInsets.zero,
+                                      minimumSize: Size.zero,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    child: const Text(
+                                      'View all',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: Color(0xFF888888),
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Icon(
-                            Icons.chevron_right,
-                            color: Color(0xFF555555),
-                            size: 20,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              // Title above the recent jobs list.
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: const [
-                      Text(
-                        'RECENT JOBS',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF888888),
-                          letterSpacing: 0.05,
-                        ),
-                      ),
-                      Text(
-                        'View all',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Color(0xFF888888),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Show a spinner, an empty message, or the available jobs.
-              if (_loadError != null && _hasLoaded)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Text(
-                      'Could not refresh jobs: $_loadError',
-                      style: const TextStyle(color: Color(0xFFFF7770)),
-                    ),
-                  ),
-                ),
-              if (_isLoading && !_hasLoaded)
-                // The jobs are still loading.
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: 48),
-                    child: Center(
-                      child: CircularProgressIndicator(
-                        color: Color(0xFFC6F36A),
-                      ),
-                    ),
-                  ),
-                )
-              else if (_loadError != null && !_hasLoaded)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 32, 20, 0),
-                    child: Column(
-                      children: [
-                        Text(
-                          _loadError!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Color(0xFFFF7770)),
-                        ),
-                        const SizedBox(height: 12),
-                        TextButton(
-                          onPressed: _loadJobs,
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              else if (_jobs.isEmpty)
-                // There are no jobs to show yet.
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                    child: Container(
-                      padding: const EdgeInsets.all(32),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF191B18),
-                        borderRadius: BorderRadius.zero,
-                        border: Border.all(
-                          color: const Color(0xFF343832),
-                          width: 0.5,
-                        ),
-                      ),
-                      child: const Column(
-                        children: [
-                          Icon(
-                            Icons.view_in_ar_rounded,
-                            color: Color(0xFF333333),
-                            size: 32,
-                          ),
-                          SizedBox(height: 10),
-                          Text(
-                            'No jobs yet. Tap "New project" to get started.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Color(0xFF555555),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                )
-              else
-                // Put the job cards together in one rounded container.
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  sliver: SliverToBoxAdapter(
-                    child: ClipRRect(
-                      // Round the outside corners of the whole job list.
-                      borderRadius: BorderRadius.zero,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF191B18),
-                          borderRadius: BorderRadius.zero,
-                        ),
-                        child: Column(
-                          children: [
-                            for (int i = 0; i < _jobs.length; i++) ...[
-                              JobCard(
-                                job: _jobs[i],
-                                onTap: () => _onJobTapped(_jobs[i]),
+                                ],
                               ),
-                              // Separate each job from the next one.
-                              if (i < _jobs.length - 1)
-                                const Divider(
-                                  height: 1,
-                                  thickness: 0.5,
-                                  color: Color(0xFF343832),
-                                  indent: 74, // Line up the divider with the job text.
+                            ),
+                          ),
+
+                          // Show a spinner, an empty message, or the available jobs.
+                          if (_loadError != null && _hasLoaded)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
                                 ),
-                            ],
-                          ],
-                        ),
+                                child: Text(
+                                  'Could not refresh jobs: $_loadError',
+                                  style: const TextStyle(
+                                    color: Color(0xFFFF7770),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (_isLoading && !_hasLoaded)
+                            // The jobs are still loading.
+                            const SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.only(top: 48),
+                                child: Center(
+                                  child: CircularProgressIndicator(
+                                    color: Color(0xFFC6F36A),
+                                  ),
+                                ),
+                              ),
+                            )
+                          else if (_loadError != null && !_hasLoaded)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  32,
+                                  20,
+                                  0,
+                                ),
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      _loadError!,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Color(0xFFFF7770),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    TextButton(
+                                      onPressed: _loadJobs,
+                                      child: const Text('Retry'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else if (_jobs.isEmpty)
+                            // There are no jobs to show yet.
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  12,
+                                  20,
+                                  0,
+                                ),
+                                child: Container(
+                                  padding: const EdgeInsets.all(32),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF191B18),
+                                    borderRadius: BorderRadius.zero,
+                                    border: Border.all(
+                                      color: const Color(0xFF343832),
+                                      width: 0.5,
+                                    ),
+                                  ),
+                                  child: const Column(
+                                    children: [
+                                      Icon(
+                                        Icons.view_in_ar_rounded,
+                                        color: Color(0xFF333333),
+                                        size: 32,
+                                      ),
+                                      SizedBox(height: 10),
+                                      Text(
+                                        'No jobs yet. Tap "New project" to get started.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: Color(0xFF555555),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            // Put the job cards together in one rounded container.
+                            SliverPadding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
+                              sliver: SliverToBoxAdapter(
+                                child: ClipRRect(
+                                  // Round the outside corners of the whole job list.
+                                  borderRadius: BorderRadius.zero,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF191B18),
+                                      borderRadius: BorderRadius.zero,
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        for (
+                                          int i = 0;
+                                          i < _jobs.length;
+                                          i++
+                                        ) ...[
+                                          JobCard(
+                                            job: _jobs[i],
+                                            onTap: () => _onJobTapped(_jobs[i]),
+                                          ),
+                                          // Separate each job from the next one.
+                                          if (i < _jobs.length - 1)
+                                            const Divider(
+                                              height: 1,
+                                              thickness: 0.5,
+                                              color: Color(0xFF343832),
+                                              indent: 74, // Line up the divider with the job text.
+                                            ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                        ],
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
-        ),
-      ),
+                ],
+              ),
+            ),
 
       // Menu at the bottom for moving between app sections.
       bottomNavigationBar: BottomNavigationBar(

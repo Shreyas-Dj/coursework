@@ -76,7 +76,7 @@ class JobCard extends StatelessWidget {
 
             const SizedBox(width: 12),
 
-            // Middle section: job name, format, density, and photo count
+            // Middle section: job name, file type, and photo count
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,12 +92,9 @@ class JobCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
-                  // Subtitle: output format, mesh density, and number of photos
+                  // Subtitle: output format and number of photos
                   Text(
-                    '${_capitalize(job.objectSize)} · '
-                    '${job.outputFormat.toUpperCase()} · '
-                    '${_capitalize(job.meshDensity)} density · '
-                    '${job.fileCount} photos',
+                    '${job.outputFormat.toUpperCase()} · ${job.fileCount} photos',
                     style: const TextStyle(
                       fontSize: 12,
                       color: Color(0xFF666666),
@@ -179,10 +176,6 @@ class JobCard extends StatelessWidget {
       ),
     );
   }
-
-  // Helper to capitalise the first letter of a string (e.g. "high" → "High")
-  String _capitalize(String s) =>
-      s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }
 
 // Private helper class to bundle badge colour and label together

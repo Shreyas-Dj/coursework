@@ -37,6 +37,20 @@ void main() {
     expect(AppPreferences.serverBaseUrl, 'http://10.0.0.7:8000');
     expect(PhotogrammetryApi().baseUrl, 'http://10.0.0.7:8000');
   });
+  testWidgets('about entry and dialog identify Mr. Fools LTD', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+
+    expect(find.text('About Mr. Fools LTD'), findsOneWidget);
+    await tester.ensureVisible(find.text('About Mr. Fools LTD'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('About Mr. Fools LTD'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mr. Fools LTD'), findsOneWidget);
+    expect(find.text('About Photogrammetry'), findsNothing);
+  });
+
   testWidgets('settings exposes scan, capture, storage, and help controls', (
     tester,
   ) async {

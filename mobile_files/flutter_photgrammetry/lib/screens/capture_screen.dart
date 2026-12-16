@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../services/app_preferences.dart';
 import '../services/storage_service.dart';
@@ -247,7 +248,68 @@ class _CaptureScreenState extends State<CaptureScreen>
     }
   }
 
-  void _reviewPhoto(XFile photo) {
+  void _reviewPhotos() {
+    if (_photos.isEmpty) return;
+
+    // Keep the gallery open underneath the existing full-size photo dialog.
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _surfaceColor,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(context).height * 0.75,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 12, 14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'REVIEW PHOTOS  ·  ${_photos.length}',
+                          style: const TextStyle(
+                            color: _primaryTextColor,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Close photo review',
+                        onPressed: () => Navigator.of(sheetContext).pop(),
+                        icon: const Icon(Icons.close_rounded),
+                        color: _mutedTextColor,
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: _photos.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'No photos left to review',
+                            style: TextStyle(color: _mutedTextColor),
+                          ),
+                        )
+                      : PhotoReviewGallery(
+                          photos: _photos,
+                          onPhotoTap: (photo) => _reviewPhoto(
+                            photo,
+                            onRemoved: () => setSheetState(() {}),
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _reviewPhoto(XFile photo, {VoidCallback? onRemoved}) {
     // Open a larger preview so the photo can be checked or removed.
     showDialog<void>(
       context: context,
@@ -293,6 +355,7 @@ class _CaptureScreenState extends State<CaptureScreen>
                   TextButton(
                     onPressed: () {
                       unawaited(_removePhoto(photo));
+                      onRemoved?.call();
                       Navigator.of(dialogContext).pop();
                     },
                     child: const Text(
@@ -302,7 +365,7 @@ class _CaptureScreenState extends State<CaptureScreen>
                   ),
                   TextButton(
                     onPressed: () => Navigator.of(dialogContext).pop(),
-                    child: const Text('Done'),
+                    child: const Text('DONE'),
                   ),
                 ],
               ),
@@ -338,7 +401,10 @@ class _CaptureScreenState extends State<CaptureScreen>
                     fit: StackFit.expand,
                     children: [
                       if (controller != null && controller.value.isInitialized)
-                        CameraPreview(controller)
+                        CameraPreviewFrame(
+                          aspectRatio: _cameraPreviewAspectRatio(controller),
+                          child: CameraPreview(controller),
+                        )
                       else
                         _buildCameraPlaceholder(),
                       if (_showGridOverlay &&
@@ -380,42 +446,73 @@ class _CaptureScreenState extends State<CaptureScreen>
     );
   }
 
+  double _cameraPreviewAspectRatio(CameraController controller) {
+    final value = controller.value;
+    final orientation =
+        value.previewPauseOrientation ??
+        value.lockedCaptureOrientation ??
+        value.deviceOrientation;
+    final isLandscape =
+        orientation == DeviceOrientation.landscapeLeft ||
+        orientation == DeviceOrientation.landscapeRight;
+    return isLandscape ? value.aspectRatio : 1 / value.aspectRatio;
+  }
+
   Widget _buildTopBar() {
     // Keep the close button, screen title, and Done button on one line.
     final accentColor = _activeAccentColor;
     return SizedBox(
       height: 44,
-      child: Row(
+      child: Stack(
+        alignment: Alignment.center,
         children: [
-          _IconControl(
-            icon: Icons.close_rounded,
-            label: 'Close capture',
-            onPressed: () => Navigator.of(context).maybePop(),
-            accentColor: _activeAccentColor,
-          ),
           Expanded(
             child: Text(
               'NEW SCAN',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: accentColor,
-                fontSize: 11,
+                fontSize: 14,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 2,
               ),
             ),
           ),
-          TextButton(
-            onPressed: _photos.isEmpty ? null : _finishCapture,
-            style: TextButton.styleFrom(
-              foregroundColor: accentColor,
-              disabledForegroundColor: const Color(0xFF555555),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-            ),
-            child: const Text(
-              'Done',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _IconControl(
+                icon: Icons.close_rounded,
+                label: 'Close capture',
+                onPressed: () => Navigator.of(context).maybePop(),
+                accentColor: _activeAccentColor,
+              ),
+              SizedBox(
+                width: 50,
+                height: 30,
+                child: TextButton(
+                  onPressed: _photos.isEmpty ? null : _finishCapture,
+                  style: TextButton.styleFrom(
+                    backgroundColor: const Color(0xFF191B18),
+                    foregroundColor: accentColor,
+                    disabledForegroundColor: const Color(0xFF555555),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.zero,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    'DONE',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -531,14 +628,6 @@ class _CaptureScreenState extends State<CaptureScreen>
             style: const TextStyle(color: _mutedTextColor, fontSize: 12),
           ),
         ),
-        Text(
-          '${_photos.length} captured',
-          style: const TextStyle(
-            color: _primaryTextColor,
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
       ],
     );
   }
@@ -568,56 +657,11 @@ class _CaptureScreenState extends State<CaptureScreen>
       );
     }
 
-    // Show the newest photos first and keep the strip compact.
-    final recentPhotos = _photos.reversed.take(3).toList();
-    return SizedBox(
-      height: 58,
-      child: Row(
-        children: [
-          for (final photo in recentPhotos)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: GestureDetector(
-                onTap: () => _reviewPhoto(photo),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.zero,
-                  child: FutureBuilder(
-                    future: photo.readAsBytes(),
-                    builder: (context, snapshot) => Container(
-                      width: 58,
-                      height: 58,
-                      color: _surfaceColor,
-                      child: snapshot.hasData
-                          ? Image.memory(snapshot.data!, fit: BoxFit.cover)
-                          : const Icon(
-                              Icons.image_outlined,
-                              color: _mutedTextColor,
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          if (_photos.length > 3)
-            Text(
-              '+${_photos.length - 3}',
-              style: const TextStyle(color: _mutedTextColor, fontSize: 12),
-            ),
-          const Spacer(),
-          TextButton.icon(
-            onPressed: _photos.isEmpty
-                ? null
-                : () => _reviewPhoto(_photos.last),
-            icon: const Icon(Icons.open_in_full_rounded, size: 15),
-            label: const Text('Review'),
-            style: TextButton.styleFrom(
-              foregroundColor: _mutedTextColor,
-              disabledForegroundColor: const Color(0xFF555555),
-              textStyle: const TextStyle(fontSize: 11),
-            ),
-          ),
-        ],
-      ),
+    // Show every photo, newest first, in a horizontally scrollable strip.
+    return CapturePhotoStrip(
+      photos: _photos.reversed.toList(),
+      onPhotoTap: (photo) => _reviewPhoto(photo),
+      onReviewTap: _reviewPhotos,
     );
   }
 
@@ -628,31 +672,7 @@ class _CaptureScreenState extends State<CaptureScreen>
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          SizedBox(
-            width: 64,
-            child: _photos.isEmpty
-                ? const SizedBox(width: 44, height: 44)
-                : GestureDetector(
-                    onTap: () => _reviewPhoto(_photos.last),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.zero,
-                      child: FutureBuilder(
-                        future: _photos.last.readAsBytes(),
-                        builder: (context, snapshot) => Container(
-                          width: 44,
-                          height: 44,
-                          color: _surfaceColor,
-                          child: snapshot.hasData
-                              ? Image.memory(snapshot.data!, fit: BoxFit.cover)
-                              : const Icon(
-                                  Icons.image_outlined,
-                                  color: _mutedTextColor,
-                                ),
-                        ),
-                      ),
-                    ),
-                  ),
-          ),
+          const SizedBox(width: 64),
           Semantics(
             button: true,
             label: 'Take photo',
@@ -728,6 +748,230 @@ class _CaptureScreenState extends State<CaptureScreen>
       _cameraController != null && _cameraController!.value.isInitialized;
 }
 
+// Crop the camera preview to fill the viewfinder without distorting it.
+class CameraPreviewFrame extends StatelessWidget {
+  const CameraPreviewFrame({
+    super.key,
+    required this.aspectRatio,
+    required this.child,
+  });
+
+  final double aspectRatio;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (!constraints.maxWidth.isFinite ||
+          !constraints.maxHeight.isFinite ||
+          constraints.maxWidth <= 0 ||
+          constraints.maxHeight <= 0 ||
+          aspectRatio <= 0) {
+        return Center(child: child);
+      }
+
+      final frameWidth = constraints.maxWidth;
+      final frameHeight = constraints.maxHeight;
+      final frameAspectRatio = frameWidth / frameHeight;
+      final previewWidth = aspectRatio > frameAspectRatio
+          ? frameHeight * aspectRatio
+          : frameWidth;
+      final previewHeight = aspectRatio > frameAspectRatio
+          ? frameHeight
+          : frameWidth / aspectRatio;
+
+      return ClipRect(
+        child: OverflowBox(
+          alignment: Alignment.center,
+          minWidth: previewWidth,
+          maxWidth: previewWidth,
+          minHeight: previewHeight,
+          maxHeight: previewHeight,
+          child: SizedBox(
+            width: previewWidth,
+            height: previewHeight,
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
+}
+
+// A horizontally scrollable row of captured photos and a separate review action.
+class CapturePhotoStrip extends StatelessWidget {
+  const CapturePhotoStrip({
+    super.key,
+    required this.photos,
+    required this.onPhotoTap,
+    required this.onReviewTap,
+  });
+
+  final List<XFile> photos;
+  final ValueChanged<XFile> onPhotoTap;
+  final VoidCallback onReviewTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 58,
+      child: Row(
+        children: [
+          Expanded(
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: photos.length,
+              separatorBuilder: (context, index) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final photo = photos[index];
+                return InkWell(
+                  key: ValueKey(photo.path),
+                  onTap: () => onPhotoTap(photo),
+                  child: SizedBox(
+                    width: 58,
+                    height: 58,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.zero,
+                      child: FutureBuilder(
+                        future: photo.readAsBytes(),
+                        builder: (context, snapshot) => Container(
+                          color: _surfaceColor,
+                          alignment: Alignment.center,
+                          child: snapshot.hasData
+                              ? Image.memory(
+                                  snapshot.data!,
+                                  fit: BoxFit.cover,
+                                  width: 58,
+                                  height: 58,
+                                )
+                              : Icon(
+                                  snapshot.hasError
+                                      ? Icons.broken_image_outlined
+                                      : Icons.image_outlined,
+                                  color: _mutedTextColor,
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 58,
+            height: 58,
+            child: TextButton(
+              onPressed: photos.isEmpty ? null : onReviewTap,
+              style: TextButton.styleFrom(
+                backgroundColor: _surfaceColor,
+                foregroundColor: _mutedTextColor,
+                disabledForegroundColor: const Color(0xFF555555),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.zero,
+                ),
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: const TextStyle(fontSize: 11),
+              ),
+              child: const Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.open_in_full_rounded, size: 15),
+                  SizedBox(height: 4),
+                  Text('Review'),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// A scrollable grid used by the photo review sheet.
+class PhotoReviewGallery extends StatelessWidget {
+  const PhotoReviewGallery({
+    super.key,
+    required this.photos,
+    required this.onPhotoTap,
+  });
+
+  final List<XFile> photos;
+  final ValueChanged<XFile> onPhotoTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 12,
+        childAspectRatio: 0.78,
+      ),
+      itemCount: photos.length,
+      itemBuilder: (context, index) {
+        final photo = photos[index];
+        return InkWell(
+          onTap: () => onPhotoTap(photo),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: FutureBuilder(
+                  future: photo.readAsBytes(),
+                  builder: (context, snapshot) {
+                    if (!snapshot.hasData) {
+                      return Container(
+                        color: _backgroundColor,
+                        alignment: Alignment.center,
+                        child: Icon(
+                          snapshot.hasError
+                              ? Icons.broken_image_outlined
+                              : Icons.image_outlined,
+                          color: _mutedTextColor,
+                        ),
+                      );
+                    }
+                    return Image.memory(
+                      snapshot.data!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => Container(
+                        color: _backgroundColor,
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.broken_image_outlined,
+                          color: _mutedTextColor,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Photo ${index + 1}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: _primaryTextColor,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 // A round button used for camera actions such as flash and camera switching.
 class _IconControl extends StatelessWidget {
   const _IconControl({
@@ -736,7 +980,12 @@ class _IconControl extends StatelessWidget {
     required this.onPressed,
     this.active = false,
     this.enabled = true,
-    this.accentColor = _accentColor,
+    this.accentColor = const Color.from(
+      alpha: 1,
+      red: 0.776,
+      green: 0.953,
+      blue: 0.416,
+    ),
   });
 
   final IconData icon;

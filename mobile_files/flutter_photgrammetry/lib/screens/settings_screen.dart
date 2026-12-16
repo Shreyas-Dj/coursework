@@ -123,7 +123,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _showAbout() {
     showAboutDialog(
       context: context,
-      applicationName: 'Photogrammetry',
+      applicationName: 'Mr. Fools LTD',
       applicationVersion: '0.1.0',
       applicationLegalese: 'Photo-based 3D reconstruction client.',
     );
@@ -313,7 +313,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const Divider(height: 1, color: _border, indent: 56),
                     _NavigationRow(
                       icon: Icons.info_outline,
-                      title: 'About Photogrammetry',
+                      title: 'About Mr. Fools LTD',
                       subtitle: 'Version 0.1.0',
                       onTap: _showAbout,
                     ),
