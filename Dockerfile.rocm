@@ -1,0 +1,73 @@
+FROM rocm/dev-ubuntu-24.04:7.0.2
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    VIRTUAL_ENV=/opt/venv \
+    ROCM_PATH=/opt/rocm
+ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
+
+WORKDIR /app
+
+ARG COLMAP_VERSION=4.2.1
+ARG BUILD_JOBS=4
+
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential \
+        cmake \
+        git \
+        hiprand-dev \
+        ninja-build \
+        rocrand-dev \
+        libboost-graph-dev \
+        libboost-program-options-dev \
+        libboost-system-dev \
+        libceres-dev \
+        libcgal-dev \
+        libcurl4-openssl-dev \
+        libeigen3-dev \
+        libgoogle-glog-dev \
+        libmetis-dev \
+        libopenblas-dev \
+        libopenimageio-dev \
+        libsqlite3-dev \
+        libsuitesparse-dev \
+        libssl-dev \
+        openimageio-tools \
+        python3 \
+        python3-pip \
+        python3-venv \
+    && mkdir -p /usr/include/opencv4 \
+    && git clone --depth 1 --branch "${COLMAP_VERSION}" https://github.com/colmap/colmap.git /tmp/colmap \
+    && cmake -S /tmp/colmap -B /tmp/colmap/build -GNinja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr/local \
+        -DBLA_VENDOR=OpenBLAS \
+        -DCUDA_ENABLED=OFF \
+        -DHIP_ENABLED=ON \
+        -DCMAKE_HIP_ARCHITECTURES=gfx1200 \
+        -DCMAKE_HIP_COMPILER=/opt/rocm/llvm/bin/clang++ \
+        -DGUI_ENABLED=OFF \
+        -DOPENGL_ENABLED=OFF \
+        -DTESTS_ENABLED=OFF \
+    && cmake --build /tmp/colmap/build --parallel "${BUILD_JOBS}" \
+    && cmake --install /tmp/colmap/build \
+    && rm -rf /tmp/colmap \
+    && python3 -m venv "${VIRTUAL_ENV}" \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN "${VIRTUAL_ENV}/bin/pip" install --no-cache-dir -r requirements.txt
+
+COPY config.py colmap_pipeline.py worker.py job_database.py job_dispatcher.py ./
+COPY python-server/main_reciever.py ./main.py
+
+RUN mkdir -p data uploads outputs sparse dense \
+    && useradd --create-home --uid 10001 app \
+    && chown -R app:app /app
+
+USER app
+
+EXPOSE 8000
+
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

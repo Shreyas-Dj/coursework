@@ -6,7 +6,7 @@ The backend uses a built-in Python dispatcher thread and a local SQLite database
 
 ## Run with Docker
 
-The container uses COLMAP's official CUDA-enabled image. Start the API and its embedded dispatcher with:
+The default container uses COLMAP's official CUDA-enabled image. On an NVIDIA host, start the API and its embedded dispatcher with:
 
 ```powershell
 docker compose up --build
@@ -14,7 +14,21 @@ docker compose up --build
 
 The API is available at `http://localhost:8000`; `GET /health` checks SQLite, and the API docs are at `http://localhost:8000/docs`. SQLite data, uploads, intermediate reconstruction files, and output meshes persist in Docker volumes.
 
-The service is intentionally run as one API process because its job dispatcher is embedded in that process. Do not start multiple Uvicorn workers. Dense stereo requires an NVIDIA GPU available to Docker; the Compose service requests all NVIDIA GPUs. Install the NVIDIA Container Toolkit on the host. Set `COLMAP_USE_GPU=true` to use GPU feature extraction and matching as well. Dense stereo still requires CUDA.
+The service is intentionally run as one API process because its job dispatcher is embedded in that process. Do not start multiple Uvicorn workers. The NVIDIA Compose service requests all NVIDIA GPUs; install the NVIDIA Container Toolkit on the host. Set `COLMAP_USE_GPU=true` to use GPU feature extraction and matching as well. Its dense stereo stage requires CUDA.
+
+### AMD ROCm on Linux
+
+`Dockerfile.rocm` builds COLMAP 4.2.1 with its HIP backend for the RX 9060 XT target (`gfx1200`), and `docker-compose.rocm.yaml` exposes the AMD GPU devices. This requires a ROCm-supported Linux host with the AMD GPU driver installed; Docker Desktop on Windows is not supported for this AMD GPU path. Check AMD's [ROCm compatibility matrix](https://rocm.docs.amd.com/en/docs-7.0.0/compatibility/compatibility-matrix.html) before installing ROCm.
+
+From a Linux shell, set the host's device group IDs and start the AMD service:
+
+```bash
+VIDEO_GID="$(getent group video | cut -d: -f3)" \
+RENDER_GID="$(getent group render | cut -d: -f3)" \
+docker compose -f docker-compose.rocm.yaml up --build
+```
+
+The first build compiles COLMAP from source and can take a while. The ROCm Compose file defaults `COLMAP_USE_GPU` to `true`; set it to `false` if you only want CPU feature extraction/matching. Dense stereo still uses the HIP backend. The host must provide `/dev/kfd` and `/dev/dri` to Docker.
 
 ## Run locally
 
@@ -25,7 +39,7 @@ python -m pip install -r requirements.txt
 python -m uvicorn main_reciever:app --app-dir python-server --reload
 ```
 
-By default, the SQLite database is `data/jobs.sqlite3`. Set `DATABASE_PATH` to change it. Uploads, outputs, and COLMAP intermediate files use the `UPLOAD_DIR`, `OUTPUT_DIR`, `SPARSE_DIR`, and `DENSE_DIR` settings. Set `COLMAP_USE_GPU=true` to request GPU feature extraction and matching; dense stereo requires CUDA regardless.
+By default, the SQLite database is `data/jobs.sqlite3`. Set `DATABASE_PATH` to change it. Uploads, outputs, and COLMAP intermediate files use the `UPLOAD_DIR`, `OUTPUT_DIR`, `SPARSE_DIR`, and `DENSE_DIR` settings. `COLMAP_USE_GPU=true` requests GPU feature extraction and matching. Dense stereo requires COLMAP to be built with a compatible CUDA or HIP backend; a CPU-only COLMAP build cannot run that stage.
 
 `receiver.py` remains as a compatibility import and uses this same SQLite-backed API; it no longer keeps a separate in-memory job list.
 

@@ -1,0 +1,35 @@
+services:
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.rocm
+    environment:
+      DATABASE_PATH: /app/data/jobs.sqlite3
+      MIN_IMAGES: ${MIN_IMAGES:-20}
+      MAX_IMAGES: ${MAX_IMAGES:-200}
+      COLMAP_USE_GPU: ${COLMAP_USE_GPU:-true}
+      COLMAP_SINGLE_CAMERA: ${COLMAP_SINGLE_CAMERA:-true}
+    ports:
+      - "8000:8000"
+    volumes:
+      - database:/app/data
+      - uploads:/app/uploads
+      - outputs:/app/outputs
+      - sparse:/app/sparse
+      - dense:/app/dense
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${VIDEO_GID:-44}"
+      - "${RENDER_GID:-109}"
+    security_opt:
+      - seccomp=unconfined
+    restart: unless-stopped
+
+volumes:
+  database:
+  uploads:
+  outputs:
+  sparse:
+  dense:
